@@ -13,3 +13,4 @@ from app.models.importBatches import ImportBatch
 from app.models.importRows import ImportRow
 from app.models.passes import Pass, EventPassTemplate
 from app.models.eventCustomField import EventCustomField
+from app.models.scan import ScanRecord, AttendanceRecord
