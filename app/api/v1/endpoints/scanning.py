@@ -2,14 +2,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import select
+from sqlalchemy import func
 
 from app.core.dependencies import get_current_membership
 from app.database.session import SessionDep
 from app.models.event import Event
-from app.models.eventGuest import EventGuest
+from app.models.eventGuest import EventGuest, EventGuestStatus
 from app.models.guest import Guest
 from app.models.organizationMembership import OrganizationMembership
 from app.models.scan import ScanRecord, AttendanceRecord
+from app.models.securityZone import EventSecurityZone
 from app.schemas.scanning import ScanValidateRequest, ScanValidateResponse
 from app.services.scanning_service import validate_and_check_in
 
@@ -110,3 +112,137 @@ def list_scannable_events(
     return db.exec(select(Event).where(
         Event.organization_id == membership.organization_id,
     ).order_by(Event.start_at.desc().nullslast(), Event.id.desc())).all()
+
+
+@router.get("/events/{event_id}/attendance/dashboard")
+def get_event_attendance_dashboard(
+    event_id: int,
+    db: SessionDep,
+    membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+):
+    """Return organization-scoped attendance and entry metrics for one event."""
+    event = db.exec(select(Event).where(
+        Event.id == event_id,
+        Event.organization_id == membership.organization_id,
+    )).first()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    eligible_statuses = (
+        EventGuestStatus.REGISTERED,
+        EventGuestStatus.CONFIRMED,
+        EventGuestStatus.APPROVED,
+        EventGuestStatus.CHECKED_IN,
+    )
+    eligible_guests = db.exec(
+        select(func.count(EventGuest.id)).where(
+            EventGuest.event_id == event_id,
+            EventGuest.registration_status.in_(eligible_statuses),
+        )
+    ).one()
+    checked_in = db.exec(
+        select(func.count(AttendanceRecord.id)).where(
+            AttendanceRecord.event_id == event_id,
+        )
+    ).one()
+    accepted_scans = db.exec(
+        select(func.count(ScanRecord.id)).where(
+            ScanRecord.event_id == event_id,
+            ScanRecord.outcome == "accepted",
+        )
+    ).one()
+    rejected_scans = db.exec(
+        select(func.count(ScanRecord.id)).where(
+            ScanRecord.event_id == event_id,
+            ScanRecord.outcome == "rejected",
+        )
+    ).one()
+    duplicate_scans = db.exec(
+        select(func.count(ScanRecord.id)).where(
+            ScanRecord.event_id == event_id,
+            ScanRecord.outcome == "duplicate",
+        )
+    ).one()
+    zone_entries = db.exec(
+        select(func.count(ScanRecord.id)).where(
+            ScanRecord.event_id == event_id,
+            ScanRecord.outcome == "accepted",
+            ScanRecord.zone_id.is_not(None),
+        )
+    ).one()
+
+    recent_rows = db.exec(
+        select(ScanRecord, Guest.full_name, EventSecurityZone.name)
+        .outerjoin(EventGuest, ScanRecord.event_guest_id == EventGuest.id)
+        .outerjoin(Guest, EventGuest.guest_id == Guest.id)
+        .outerjoin(EventSecurityZone, ScanRecord.zone_id == EventSecurityZone.id)
+        .where(ScanRecord.event_id == event_id)
+        .order_by(ScanRecord.scanned_at.desc())
+        .limit(12)
+    ).all()
+
+    return {
+        "event_id": event_id,
+        "eligible_guests": eligible_guests,
+        "checked_in": checked_in,
+        "not_checked_in": max(eligible_guests - checked_in, 0),
+        "attendance_rate": round((checked_in / eligible_guests) * 100, 1) if eligible_guests else 0,
+        "accepted_scans": accepted_scans,
+        "rejected_scans": rejected_scans,
+        "duplicate_scans": duplicate_scans,
+        "zone_entries": zone_entries,
+        "recent_scans": [
+            {
+                "id": scan.id,
+                "guest_name": guest_name or "Unidentified guest",
+                "outcome": scan.outcome,
+                "reason": scan.reason,
+                "zone_name": zone_name,
+                "scanned_at": scan.scanned_at,
+            }
+            for scan, guest_name, zone_name in recent_rows
+        ],
+    }
+
+
+@router.get("/events/{event_id}/attendance/roster")
+def get_event_attendance_roster(
+    event_id: int,
+    db: SessionDep,
+    membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+):
+    """Return eligible event guests with their unique attendance state."""
+    event = db.exec(select(Event).where(
+        Event.id == event_id,
+        Event.organization_id == membership.organization_id,
+    )).first()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    eligible_statuses = (
+        EventGuestStatus.REGISTERED,
+        EventGuestStatus.CONFIRMED,
+        EventGuestStatus.APPROVED,
+        EventGuestStatus.CHECKED_IN,
+    )
+    rows = db.exec(
+        select(EventGuest, Guest, AttendanceRecord)
+        .join(Guest, EventGuest.guest_id == Guest.id)
+        .outerjoin(AttendanceRecord, AttendanceRecord.event_guest_id == EventGuest.id)
+        .where(
+            EventGuest.event_id == event_id,
+            EventGuest.registration_status.in_(eligible_statuses),
+        )
+        .order_by(Guest.full_name.asc())
+    ).all()
+    return [
+        {
+            "id": registration.id,
+            "guest_id": guest.id,
+            "guest_name": guest.full_name,
+            "email": guest.email,
+            "registration_status": registration.registration_status,
+            "checked_in_at": attendance.checked_in_at if attendance else None,
+        }
+        for registration, guest, attendance in rows
+    ]
