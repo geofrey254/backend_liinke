@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     PASS_ENCRYPTION_KEY: str = ""
     FRONTEND_URL: str = "http://localhost:3000"
 
+    # Cloudinary image storage (required for organization logo uploads)
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
+    MAX_ORGANIZATION_LOGO_BYTES: int = 2 * 1024 * 1024
+
     # CORS SETTINGS
     CORS_ORIGINS: list[str] = ["*"]
 
