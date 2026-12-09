@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from fastapi import HTTPException
 from sqlmodel import SQLModel, Session, create_engine, select
@@ -13,6 +13,7 @@ from app.models.eventGuest import EventGuest, EventGuestStatus
 from app.models.guest import Guest
 from app.models.passes import Pass, PassStatus
 from app.models.scan import AttendanceRecord, ScanRecord
+from app.models.eventDay import EventDay
 from app.models.user import User
 from app.services.pass_service import token_hash
 from app.services.scanning_service import validate_and_check_in
@@ -56,7 +57,7 @@ class ScanningServiceTests(unittest.TestCase):
         self.assertEqual("Jane Guest", result["guest_name"])
         self.assertEqual(1, len(self.db.exec(select(AttendanceRecord)).all()))
         self.assertEqual(1, len(self.db.exec(select(ScanRecord).where(ScanRecord.outcome == "accepted")).all()))
-        self.assertEqual(EventGuestStatus.CHECKED_IN, self.db.get(EventGuest, self.registration.id).registration_status)
+        self.assertEqual(EventGuestStatus.REGISTERED, self.db.get(EventGuest, self.registration.id).registration_status)
 
     def test_second_scan_is_duplicate_and_does_not_create_second_attendance(self):
         payload = f"LIINKE:PASS:{self.token}"
@@ -65,6 +66,28 @@ class ScanningServiceTests(unittest.TestCase):
         self.assertEqual("duplicate", result["outcome"])
         self.assertEqual(1, len(self.db.exec(select(AttendanceRecord)).all()))
         self.assertEqual(1, len(self.db.exec(select(ScanRecord).where(ScanRecord.outcome == "duplicate")).all()))
+
+
+    def test_same_pass_can_check_in_on_multiple_event_days(self):
+        first_day = self.db.exec(select(EventDay).where(EventDay.event_id == self.event.id)).first()
+        second_day = EventDay(event_id=self.event.id, day_number=2, day_date=first_day.day_date + timedelta(days=1), title="Day 2")
+        self.db.add(second_day)
+        self.db.commit()
+        payload = f"LIINKE:PASS:{self.token}"
+        first = validate_and_check_in(self.db, event=self.event, user_id=self.user.id, qr_payload=payload, event_day_id=first_day.id)
+        second = validate_and_check_in(self.db, event=self.event, user_id=self.user.id, qr_payload=payload, event_day_id=second_day.id)
+        self.assertEqual("accepted", first["outcome"])
+        self.assertEqual("accepted", second["outcome"])
+        self.assertEqual(2, len(self.db.exec(select(AttendanceRecord).where(AttendanceRecord.event_guest_id == self.registration.id)).all()))
+        self.assertEqual(EventGuestStatus.REGISTERED, self.db.get(EventGuest, self.registration.id).registration_status)
+
+    def test_same_pass_is_duplicate_within_same_event_day_only(self):
+        payload = f"LIINKE:PASS:{self.token}"
+        first = validate_and_check_in(self.db, event=self.event, user_id=self.user.id, qr_payload=payload)
+        duplicate = validate_and_check_in(self.db, event=self.event, user_id=self.user.id, qr_payload=payload)
+        self.assertEqual("accepted", first["outcome"])
+        self.assertEqual("duplicate", duplicate["outcome"])
+        self.assertEqual("already_checked_in_today", duplicate["reason"])
 
     def test_invalid_qr_is_logged_without_attendance(self):
         result = validate_and_check_in(self.db, event=self.event, user_id=self.user.id, qr_payload="NOT-A-LIINKE-CODE")

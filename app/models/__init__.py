@@ -14,3 +14,4 @@ from app.models.importRows import ImportRow
 from app.models.passes import Pass, EventPassTemplate
 from app.models.eventCustomField import EventCustomField
 from app.models.scan import ScanRecord, AttendanceRecord
+from app.models.eventDay import EventDay

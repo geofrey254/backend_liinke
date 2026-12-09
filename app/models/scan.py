@@ -16,6 +16,7 @@ class ScanRecord(SQLModel, table=True):
         Index(
             "uq_scan_records_one_accepted_zone_entry",
             "event_guest_id",
+            "event_day_id",
             "zone_id",
             unique=True,
             postgresql_where=text("outcome = 'accepted' AND zone_id IS NOT NULL"),
@@ -25,6 +26,7 @@ class ScanRecord(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     event_id: int = Field(foreign_key="events.id", nullable=False, index=True)
+    event_day_id: int | None = Field(default=None, foreign_key="event_days.id", nullable=True, index=True)
     pass_id: int | None = Field(default=None, foreign_key="passes.id", nullable=True, index=True)
     event_guest_id: int | None = Field(default=None, foreign_key="event_guests.id", nullable=True, index=True)
     zone_id: int | None = Field(default=None, foreign_key="event_security_zones.id", nullable=True)
@@ -38,13 +40,13 @@ class ScanRecord(SQLModel, table=True):
 class AttendanceRecord(SQLModel, table=True):
     __tablename__ = "attendance_records"
     __table_args__ = (
-        UniqueConstraint("event_guest_id", name="uq_attendance_event_guest"),
-        UniqueConstraint("pass_id", name="uq_attendance_pass"),
+        UniqueConstraint("event_day_id", "event_guest_id", name="uq_attendance_event_day_guest"),
         Index("ix_attendance_event_checked_in_at", "event_id", "checked_in_at"),
     )
 
     id: int | None = Field(default=None, primary_key=True)
     event_id: int = Field(foreign_key="events.id", nullable=False, index=True)
+    event_day_id: int | None = Field(default=None, foreign_key="event_days.id", nullable=True, index=True)
     event_guest_id: int = Field(foreign_key="event_guests.id", nullable=False, index=True)
     pass_id: int = Field(foreign_key="passes.id", nullable=False, index=True)
     zone_id: int | None = Field(default=None, foreign_key="event_security_zones.id", nullable=True)

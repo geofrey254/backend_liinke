@@ -16,6 +16,7 @@ from app.models.event import Event, EventCreate, EventStatus, EventUpdate, Event
 from app.models.organizationMembership import OrganizationMembership
 from app.models.user import User
 from app.utils.eventValidate import validate_event_for_publishing, validate_event_slug
+from app.services.event_day_service import ensure_event_days
 
 router = APIRouter()
 
@@ -43,6 +44,7 @@ def create_event(
         db.add(new_event)
         db.commit()
         db.refresh(new_event)
+        ensure_event_days(db, new_event)
 
     except IntegrityError:
         db.rollback()
@@ -97,6 +99,7 @@ def publish_event(
         db.add(event)
         db.commit()
         db.refresh(event)
+        ensure_event_days(db, event)
 
     except IntegrityError:
         db.rollback()
@@ -251,6 +254,7 @@ def update_event(
         db.add(event)
         db.commit()
         db.refresh(event)
+        ensure_event_days(db, event)
 
     except IntegrityError:
         db.rollback()
