@@ -9,7 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from app.core.config import settings
 from app.core.dependencies import (
     get_current_organization,
-    require_organization_admin,
+    require_permission,
 )
 from app.database.session import SessionDep
 from app.models.organization import Organization, OrganizationResponse
@@ -68,7 +68,7 @@ async def upload_organization_logo(
     file: Annotated[UploadFile, File(...)],
     db: SessionDep,
     organization: Annotated[Organization, Depends(get_current_organization)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_organization"))],
 ):
     """Upload or replace the active organization's logo."""
     max_bytes = settings.MAX_ORGANIZATION_LOGO_BYTES
@@ -117,7 +117,7 @@ async def upload_organization_logo(
 def delete_organization_logo(
     db: SessionDep,
     organization: Annotated[Organization, Depends(get_current_organization)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_organization"))],
 ):
     """Remove the active organization's logo."""
     _cloudinary_configured()

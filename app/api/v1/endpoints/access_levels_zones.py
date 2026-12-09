@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from app.core.dependencies import (
+    require_permission,
     get_current_membership,
     require_organization_admin,
 )
@@ -40,7 +41,7 @@ def create_event_access_level_zone(
     ],
     _: Annotated[
         None,
-        Depends(require_organization_admin),
+        Depends(require_permission("manage_access")),
     ],
 ):
     return create_access_level_zone(
@@ -85,7 +86,7 @@ def delete_event_access_level_zone(
     ],
     _: Annotated[
         None,
-        Depends(require_organization_admin),
+        Depends(require_permission("manage_access")),
     ],
 ):
     delete_access_level_zone(

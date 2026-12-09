@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING
-from sqlalchemy import DateTime, UniqueConstraint
+from sqlalchemy import DateTime, UniqueConstraint, Column, JSON
 from sqlmodel import Enum, Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
@@ -17,6 +17,7 @@ class OrganizationRole(StrEnum):
     OWNER = "owner"
     ADMIN = "admin"
     MEMBER = "member"
+    SECURITY = "security"
     
 
 class MembershipStatus(StrEnum):
@@ -49,6 +50,8 @@ class OrganizationMembership(SQLModel, table=True):
         max_length=20,
     )
 
+    permissions: list[str] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
+
     status: MembershipStatus = Field(
         default=MembershipStatus.ACTIVE,
         max_length=20,
@@ -76,7 +79,11 @@ class OrganizationMembershipResponse(SQLModel):
     organization_id: int
     role: OrganizationRole
     status: MembershipStatus
+    permissions: list[str] | None = None
     created_at: datetime
 
 class OrganizationMembershipRoleUpdate(SQLModel):
     role: OrganizationRole
+
+class OrganizationMembershipPermissionsUpdate(SQLModel):
+    permissions: list[str]

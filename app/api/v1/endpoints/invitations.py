@@ -9,6 +9,8 @@ from app.core.dependencies import (
     get_current_organization,
     get_current_membership,
     require_organization_admin,
+    require_organization_owner,
+    require_permission,
 )
 from app.database.session import SessionDep
 from app.models.organization import Organization
@@ -58,7 +60,7 @@ def list_invitations(
     db: SessionDep,
     organization: Annotated[Organization, Depends(get_current_organization)],
     _: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    __: Annotated[None, Depends(require_organization_admin)],
+    __: Annotated[None, Depends(require_permission("manage_team"))],
 ):
     return list_organization_invitations(db, organization.id)
 
@@ -75,7 +77,7 @@ def invite_team_member(
     organization: Annotated[Organization, Depends(get_current_organization)],
     current_user: Annotated[User, Depends(get_current_user)],
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_team"))],
 ):
     invitation, token = create_invitation(
         db=db,
@@ -100,7 +102,7 @@ def resend_team_invitation(
     organization: Annotated[Organization, Depends(get_current_organization)],
     current_user: Annotated[User, Depends(get_current_user)],
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_team"))],
 ):
     invitation, token = resend_invitation(db, organization.id, invitation_id, membership)
     # The service rotates the token before delivery. If delivery fails, the
@@ -119,7 +121,7 @@ def revoke_team_invitation(
     db: SessionDep,
     organization: Annotated[Organization, Depends(get_current_organization)],
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_team"))],
 ):
     return revoke_invitation(db, organization.id, invitation_id)
 

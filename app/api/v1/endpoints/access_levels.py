@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from app.core.dependencies import (
+    require_permission,
     get_current_user,
     get_current_membership,
     require_organization_admin,
@@ -44,7 +45,7 @@ def create_event_access_level(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_access"))],
 ):
     return create_access_level(
         db=db,
@@ -107,7 +108,7 @@ def update_event_access_level(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_access"))],
 ):
     return update_access_level(
         db=db,
@@ -130,7 +131,7 @@ def remove_event_access_level(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_access"))],
 ):
     deactivate_access_level(
         db=db,

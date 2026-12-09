@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from app.core.dependencies import (
+    require_permission,
     get_current_user,
     get_current_membership,
     require_organization_admin,
@@ -361,7 +362,7 @@ def create_guest(
     guest_data: GuestCreate,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> Guest:
     guest = Guest(
         **guest_data.model_dump(),
@@ -388,7 +389,7 @@ def register_new_guest(
     db: SessionDep,
     current_user: Annotated[User, Depends(get_current_user)],
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> EventGuest:
     if registration_data.event_id != event_id:
         raise HTTPException(status_code=422, detail="Event IDs do not match")
@@ -436,7 +437,7 @@ def register_existing_guest(
     db: SessionDep,
     current_user: Annotated[User, Depends(get_current_user)],
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> EventGuest:
     registration = register_guest(
         db,
@@ -461,7 +462,7 @@ def list_event_guests(
     event_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> list[EventGuest]:
     get_event_for_org(db, event_id, membership.organization_id)
     return db.exec(
@@ -478,7 +479,7 @@ def create_event_custom_field(
     field_data: EventCustomFieldCreate,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> dict[str, Any]:
     get_event_for_org(db, event_id, membership.organization_id)
     field = EventCustomField(
@@ -507,7 +508,7 @@ def list_event_custom_fields(
     event_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> list[dict[str, Any]]:
     get_event_for_org(db, event_id, membership.organization_id)
     fields = db.exec(
@@ -526,7 +527,7 @@ def update_event_guest(
     registration_data: EventGuestUpdate,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> EventGuest:
     get_event_for_org(db, event_id, membership.organization_id)
     registration = db.exec(
@@ -574,7 +575,7 @@ def update_event_guest(
 def list_guests(
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
     search: str | None = Query(default=None, min_length=1),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -595,7 +596,7 @@ def get_guest(
     guest_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> Guest:
     guest = db.exec(
         select(Guest).where(
@@ -614,7 +615,7 @@ def update_guest(
     guest_data: GuestUpdate,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> Guest:
     guest = get_guest(guest_id, db, membership, None)
     updates = guest_data.model_dump(exclude_unset=True)
@@ -636,7 +637,7 @@ def delete_guest(
     guest_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> None:
     guest = get_guest(guest_id, db, membership, None)
     db.delete(guest)
@@ -653,7 +654,7 @@ def upload_guest_import(
     db: SessionDep,
     current_user: Annotated[User, Depends(get_current_user)],
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
     event_id: int = Query(..., description="Event that imported guests will be registered for"),
 ) -> ImportBatch:
     get_event_for_org(db, event_id, membership.organization_id)
@@ -687,7 +688,7 @@ def map_guest_import(
     mapping: GuestImportMapping,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> ImportBatch:
     batch = _batch_for_org(db, batch_id, membership.organization_id)
     if batch.event_id is None:
@@ -772,7 +773,7 @@ def get_guest_import(
     batch_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> GuestImportMappingResponse:
     batch = _batch_for_org(db, batch_id, membership.organization_id)
     return _batch_mapping_response(batch, db)
@@ -783,7 +784,7 @@ def list_guest_import_rows(
     batch_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
     row_status: ImportRowStatus | None = Query(default=None, alias="status"),
 ) -> list[ImportRow]:
     _batch_for_org(db, batch_id, membership.organization_id)
@@ -800,7 +801,7 @@ def clean_guest_import_row(
     data: dict[str, Any],
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> ImportRow:
     _batch_for_org(db, batch_id, membership.organization_id)
     row = db.exec(
@@ -834,7 +835,7 @@ def resolve_guest_import_duplicate(
     resolution: ImportDuplicateResolution,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> ImportRow:
     _batch_for_org(db, batch_id, membership.organization_id)
     row = db.exec(
@@ -877,7 +878,7 @@ def commit_guest_import(
     batch_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_guests"))],
 ) -> ImportBatch:
     batch = _batch_for_org(db, batch_id, membership.organization_id)
     if batch.event_id is None:

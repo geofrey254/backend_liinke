@@ -5,6 +5,7 @@ from sqlmodel import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.dependencies import (
+    require_permission,
     get_current_user,
     get_current_membership,
     require_organization_admin,
@@ -27,7 +28,7 @@ def create_event(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_events"))],
 ):
 
     # Create the event
@@ -64,7 +65,7 @@ def publish_event(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_events"))],
 ):
     statement = select(Event).where(
         Event.id == event_id,
@@ -111,10 +112,8 @@ def publish_event(
 def get_event(
     event_id: int,
     db: SessionDep,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
 ):
-    # Check if the user is a member of the organization
-    current_membership = get_current_membership(current_user=current_user, db=db)
 
     # Retrieve the event
     statement = select(Event).where(
@@ -165,7 +164,7 @@ def get_events(
             OrganizationMembership,
             Depends(get_current_membership),
         ],
-        _: Annotated[None, Depends(require_organization_admin)],
+        _: Annotated[None, Depends(require_permission("manage_events"))],
     event_status: EventStatus | None = Query(
         default=None,
         alias="status",
@@ -197,7 +196,7 @@ def update_event(
                 OrganizationMembership,
                 Depends(get_current_membership),
             ],
-            _: Annotated[None, Depends(require_organization_admin)],
+            _: Annotated[None, Depends(require_permission("manage_events"))],
 ):
     
 
@@ -269,11 +268,9 @@ def update_event(
 def delete_event(
     event_id: int,
     db: SessionDep,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("manage_events"))],
 ):
-    # Check if the user is an admin or owner of the organization
-    current_membership = get_current_membership(current_user=current_user, db=db)
-    require_organization_admin(current_membership=current_membership)
 
     # Retrieve the event
     statement = select(Event).where(

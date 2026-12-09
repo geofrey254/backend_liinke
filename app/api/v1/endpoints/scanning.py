@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import select
 from sqlalchemy import func
 
-from app.core.dependencies import get_current_membership
+from app.core.dependencies import get_current_membership, require_permission
 from app.database.session import SessionDep
 from app.models.event import Event
 from app.models.eventGuest import EventGuest, EventGuestStatus
@@ -27,6 +27,7 @@ def validate_event_pass(
     body: ScanValidateRequest,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("scan_passes"))],
 ):
     event = db.exec(select(Event).where(
         Event.id == event_id,
@@ -49,6 +50,7 @@ def list_event_scans(
     event_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("view_attendance"))],
     limit: int = Query(default=50, ge=1, le=200),
 ):
     event = db.exec(select(Event).where(
@@ -69,6 +71,7 @@ def list_event_attendance(
     event_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("view_attendance"))],
     limit: int = Query(default=100, ge=1, le=500),
 ):
     event = db.exec(select(Event).where(
@@ -107,6 +110,7 @@ def list_event_attendance(
 def list_scannable_events(
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("scan_passes"))],
 ):
     """List events visible to any active organization member for scanner selection."""
     return db.exec(select(Event).where(
@@ -119,6 +123,7 @@ def get_event_attendance_dashboard(
     event_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("view_attendance"))],
 ):
     """Return organization-scoped attendance and entry metrics for one event."""
     event = db.exec(select(Event).where(
@@ -210,6 +215,7 @@ def get_event_attendance_roster(
     event_id: int,
     db: SessionDep,
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    _: Annotated[None, Depends(require_permission("view_attendance"))],
 ):
     """Return eligible event guests with their unique attendance state."""
     event = db.exec(select(Event).where(

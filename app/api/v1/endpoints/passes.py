@@ -8,7 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlmodel import select
 
-from app.core.dependencies import get_current_membership, require_organization_admin
+from app.core.dependencies import require_permission, get_current_membership, require_organization_admin
 from app.database.session import SessionDep
 from app.models.event import Event
 from app.models.eventGuest import EventGuest, EventGuestStatus
@@ -42,7 +42,7 @@ def read_pass_template(event_id: int, db: SessionDep, membership: Annotated[Orga
 
 
 @router.put("/events/{event_id}/pass-template")
-def update_pass_template(event_id: int, body: PassTemplateUpdate, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_organization_admin)]):
+def update_pass_template(event_id: int, body: PassTemplateUpdate, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_permission("manage_passes"))]):
     get_event(db, event_id, membership.organization_id)
     allowed = {"title", "backgroundColor", "textColor", "accentColor", "visibleFields", "customFieldKeys"}
     if set(body.config) - allowed:
@@ -69,7 +69,7 @@ def update_pass_template(event_id: int, body: PassTemplateUpdate, db: SessionDep
 
 
 @router.post("/events/{event_id}/passes/generate")
-def generate_passes(event_id: int, body: GeneratePassesRequest, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_organization_admin)]):
+def generate_passes(event_id: int, body: GeneratePassesRequest, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_permission("manage_passes"))]):
     get_event(db, event_id, membership.organization_id)
     statement = select(EventGuest).where(EventGuest.event_id == event_id, EventGuest.registration_status.in_(ELIGIBLE_STATUSES))
     if body.guest_ids is not None:
@@ -98,7 +98,7 @@ def list_passes(event_id: int, db: SessionDep, membership: Annotated[Organizatio
 
 
 @router.post("/events/{event_id}/passes/bulk-download")
-def bulk_download(event_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_organization_admin)]):
+def bulk_download(event_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_permission("manage_passes"))]):
     get_event(db, event_id, membership.organization_id)
     passes = db.exec(select(Pass).join(EventGuest, Pass.event_guest_id == EventGuest.id).where(EventGuest.event_id == event_id, Pass.status == PassStatus.ACTIVE, Pass.qr_token_encrypted.is_not(None))).all()
     if not passes:
@@ -108,7 +108,7 @@ def bulk_download(event_id: int, db: SessionDep, membership: Annotated[Organizat
 
 
 @router.post("/events/{event_id}/passes/send")
-def send_event_passes(event_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_organization_admin)]):
+def send_event_passes(event_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_permission("manage_passes"))]):
     event = get_event(db, event_id, membership.organization_id)
     rows = db.exec(select(Pass, EventGuest, Guest).join(EventGuest, Pass.event_guest_id == EventGuest.id).join(Guest, EventGuest.guest_id == Guest.id).where(EventGuest.event_id == event_id, Pass.status == PassStatus.ACTIVE)).all()
     sent, failed, skipped = 0, 0, 0
@@ -126,7 +126,7 @@ def send_event_passes(event_id: int, db: SessionDep, membership: Annotated[Organ
 
 
 @router.post("/passes/{pass_id}/resend")
-def resend_pass(pass_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_organization_admin)]):
+def resend_pass(pass_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_permission("manage_passes"))]):
     item = db.get(Pass, pass_id)
     if not item:
         raise HTTPException(status_code=404, detail="Pass not found")
@@ -146,7 +146,7 @@ def resend_pass(pass_id: int, db: SessionDep, membership: Annotated[Organization
 
 
 @router.post("/passes/{pass_id}/revoke")
-def revoke_pass(pass_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_organization_admin)]):
+def revoke_pass(pass_id: int, db: SessionDep, membership: Annotated[OrganizationMembership, Depends(get_current_membership)], _: Annotated[None, Depends(require_permission("manage_passes"))]):
     item = db.get(Pass, pass_id)
     if not item:
         raise HTTPException(status_code=404, detail="Pass not found")

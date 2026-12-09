@@ -147,3 +147,19 @@ def require_organization_owner(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User does not have owner privileges in the organization",
         )
+
+
+def require_permission(permission: str):
+    """FastAPI dependency factory for fine-grained workspace permissions."""
+    def checker(current_membership: Annotated[OrganizationMembership, Depends(get_current_membership)]) -> None:
+        from app.core.permissions import has_permission
+        if not has_permission(current_membership, permission):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "PERMISSION_REQUIRED",
+                    "permission": permission,
+                    "message": "You do not have permission to perform this action.",
+                },
+            )
+    return checker

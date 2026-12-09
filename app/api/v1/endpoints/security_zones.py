@@ -2,6 +2,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from app.core.dependencies import (
+    require_permission,
     get_current_user,
     get_current_membership,
     require_organization_admin,
@@ -43,7 +44,7 @@ def create_event_security_zone(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_access"))],
 ):
     return create_security_zone(
         db=db,
@@ -103,7 +104,7 @@ def update_event_security_zone(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_access"))],
 ):
     return update_security_zone(
         db=db,
@@ -125,7 +126,7 @@ def delete_event_security_zone(
         OrganizationMembership,
         Depends(get_current_membership),
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_access"))],
 ):
     return delete_security_zone(
         db=db,

@@ -1,4 +1,3 @@
-
 import re
 from typing import Annotated
 
@@ -8,7 +7,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
+from app.core.permissions import PERMISSION_LABELS, ROLE_DEFAULTS, effective_permissions
 from app.core.dependencies import (
+    require_permission,
     get_current_user,
     get_current_organization,
     get_current_membership,
@@ -29,6 +30,7 @@ from app.models.organizationMembership import (
     OrganizationRole,
     OrganizationMembershipAdminCreate,
     OrganizationMembershipRoleUpdate,
+    OrganizationMembershipPermissionsUpdate,
     OrganizationMembershipResponse,
 )
 
@@ -168,7 +170,10 @@ def read_current_organization(
 ):
     return {
         "organization": organization,
-        "membership": membership
+        "membership": {
+            **membership.model_dump(),
+            "effective_permissions": sorted(effective_permissions(membership)),
+        },
     }
 
 
@@ -180,7 +185,7 @@ def update_organization(
     organization: Annotated[
         Organization, Depends(get_current_organization)
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_permission("manage_organization"))],
 ):
     # Do not allow organization deactivation through this endpoint.
     update_data = org_data.model_dump(
@@ -253,6 +258,7 @@ def list_members(
             **membership.model_dump(),
             "email": user.email,
             "full_name": user.full_name,
+            "effective_permissions": sorted(effective_permissions(membership)),
         }
         for membership, user in rows
     ]
@@ -273,7 +279,7 @@ def add_member(
     current_membership: Annotated[
         OrganizationMembership, Depends(get_current_membership)
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_organization_owner)],
 ):
     if membership_data.role == OrganizationRole.OWNER:
         raise HTTPException(
@@ -347,7 +353,7 @@ def remove_member(
     current_membership: Annotated[
         OrganizationMembership, Depends(get_current_membership)
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_organization_owner)],
 ):
     target = db.exec(
         select(OrganizationMembership).where(
@@ -397,7 +403,7 @@ def update_member_role(
     current_membership: Annotated[
         OrganizationMembership, Depends(get_current_membership)
     ],
-    _: Annotated[None, Depends(require_organization_admin)],
+    _: Annotated[None, Depends(require_organization_owner)],
 ):
     target = db.exec(
         select(OrganizationMembership).where(
@@ -444,4 +450,35 @@ def update_member_role(
     db.commit()
     db.refresh(target)
 
+    return target
+
+
+@router.get("/me/permissions", tags=["organizations"])
+def get_permission_catalog():
+    return {"permissions": [{"key": key, "label": label} for key, label in PERMISSION_LABELS.items()], "role_defaults": {role.value: permissions for role, permissions in ROLE_DEFAULTS.items()}}
+
+
+@router.patch("/me/members/{user_id}/permissions", response_model=OrganizationMembershipResponse, tags=["organizations"])
+def update_member_permissions(
+    user_id: int,
+    data: OrganizationMembershipPermissionsUpdate,
+    db: SessionDep,
+    organization: Annotated[Organization, Depends(get_current_organization)],
+    _: Annotated[None, Depends(require_organization_owner)],
+):
+    unknown = sorted(set(data.permissions) - set(PERMISSION_LABELS))
+    if unknown:
+        raise HTTPException(status_code=422, detail={"message": "Unknown permissions.", "permissions": unknown})
+    target = db.exec(select(OrganizationMembership).where(
+        OrganizationMembership.user_id == user_id,
+        OrganizationMembership.organization_id == organization.id,
+    )).first()
+    if target is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if target.role == OrganizationRole.OWNER:
+        raise HTTPException(status_code=409, detail="Owner permissions cannot be customized.")
+    target.permissions = sorted(set(data.permissions))
+    db.add(target)
+    db.commit()
+    db.refresh(target)
     return target
