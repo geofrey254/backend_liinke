@@ -1,26 +1,34 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlmodel import select
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
 
 from app.core.dependencies import (
-    require_permission,
-    get_current_user,
     get_current_membership,
-    require_organization_admin,
+    get_current_user,
+    require_permission,
 )
-
 from app.database.session import SessionDep
-from app.models.event import Event, EventCreate, EventStatus, EventUpdate, EventResponse, utc_now
+from app.models.event import (
+    Event,
+    EventCreate,
+    EventResponse,
+    EventStatus,
+    EventUpdate,
+    utc_now,
+)
 from app.models.organizationMembership import OrganizationMembership
 from app.models.user import User
-from app.utils.eventValidate import validate_event_for_publishing, validate_event_slug
 from app.services.event_day_service import ensure_event_days
+from app.utils.eventValidate import validate_event_for_publishing, validate_event_slug
 
 router = APIRouter()
 
-@router.post("/events", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/events", response_model=EventResponse, status_code=status.HTTP_201_CREATED
+)
 def create_event(
     event_data: EventCreate,
     db: SessionDep,
@@ -39,7 +47,7 @@ def create_event(
         created_by_user_id=current_user.id,
         status=EventStatus.DRAFT,
     )
-        
+
     try:
         db.add(new_event)
         db.commit()
@@ -55,6 +63,7 @@ def create_event(
         )
 
     return new_event
+
 
 @router.post(
     "/events/{event_id}/publish",
@@ -111,11 +120,14 @@ def publish_event(
 
     return event
 
+
 @router.get("/events/{event_id}", response_model=EventResponse)
 def get_event(
     event_id: int,
     db: SessionDep,
-    current_membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    current_membership: Annotated[
+        OrganizationMembership, Depends(get_current_membership)
+    ],
 ):
 
     # Retrieve the event
@@ -133,30 +145,32 @@ def get_event(
 
     return event
 
+
 # get events by slug
 @router.get("/events/slug/{event_slug}", response_model=EventResponse)
 def get_event_by_slug(
     event_slug: str,
     db: SessionDep,
     current_membership: Annotated[
-                OrganizationMembership,
-                Depends(get_current_membership),
-            ],
+        OrganizationMembership,
+        Depends(get_current_membership),
+    ],
 ):
-   statement = select(Event).where(
-           Event.organization_id == current_membership.organization_id,
-           Event.slug == event_slug,
-       )
-   
-   event = db.exec(statement).first()
-   
-   if event is None:
+    statement = select(Event).where(
+        Event.organization_id == current_membership.organization_id,
+        Event.slug == event_slug,
+    )
+
+    event = db.exec(statement).first()
+
+    if event is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Event not found",
         )
-   
-   return event
+
+    return event
+
 
 # retrieve all events for the organization
 @router.get("/events", response_model=list[EventResponse])
@@ -164,15 +178,14 @@ def get_events(
     db: SessionDep,
     current_user: Annotated[User, Depends(get_current_user)],
     current_membership: Annotated[
-            OrganizationMembership,
-            Depends(get_current_membership),
-        ],
-        _: Annotated[None, Depends(require_permission("manage_events"))],
+        OrganizationMembership,
+        Depends(get_current_membership),
+    ],
+    _: Annotated[None, Depends(require_permission("manage_events"))],
     event_status: EventStatus | None = Query(
         default=None,
         alias="status",
     ),
-    
 ):
 
     statement = select(Event).where(
@@ -180,15 +193,15 @@ def get_events(
     )
 
     if event_status is not None:
-        statement = statement.where(
-            Event.status == event_status
-        )
+        statement = statement.where(Event.status == event_status)
 
     events = db.exec(statement).all()
 
     return events
 
+
 # update an event
+
 
 @router.patch("/events/{event_id}", response_model=EventResponse)
 def update_event(
@@ -196,12 +209,11 @@ def update_event(
     event_data: EventUpdate,
     db: SessionDep,
     current_membership: Annotated[
-                OrganizationMembership,
-                Depends(get_current_membership),
-            ],
-            _: Annotated[None, Depends(require_permission("manage_events"))],
+        OrganizationMembership,
+        Depends(get_current_membership),
+    ],
+    _: Annotated[None, Depends(require_permission("manage_events"))],
 ):
-    
 
     # Retrieve event belonging to the user's organization
     statement = select(Event).where(
@@ -272,7 +284,9 @@ def update_event(
 def delete_event(
     event_id: int,
     db: SessionDep,
-    current_membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    current_membership: Annotated[
+        OrganizationMembership, Depends(get_current_membership)
+    ],
     _: Annotated[None, Depends(require_permission("manage_events"))],
 ):
 
@@ -290,17 +304,12 @@ def delete_event(
         )
 
     if event.status == EventStatus.ARCHIVED:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Event is already archived",
-            )
-    
-    event.status = EventStatus.ARCHIVED
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Event is already archived",
+        )
 
-    
+    event.status = EventStatus.ARCHIVED
 
     db.add(event)
     db.commit()
-
-    return None
-
