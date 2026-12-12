@@ -1,15 +1,13 @@
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.config import settings
 from app.core.dependencies import (
-    get_current_user,
-    get_current_organization,
     get_current_membership,
-    require_organization_admin,
-    require_organization_owner,
+    get_current_organization,
+    get_current_user,
     require_permission,
 )
 from app.database.session import SessionDep
@@ -18,30 +16,32 @@ from app.models.organizationInvitation import OrganizationInvitation
 from app.models.organizationMembership import OrganizationMembership
 from app.models.user import User
 from app.schemas.invitations import (
+    InvitationAcceptResponse,
+    InvitationPublicResponse,
     OrganizationInvitationCreate,
     OrganizationInvitationResponse,
-    InvitationPublicResponse,
-    InvitationAcceptResponse,
 )
 from app.services.invitation_service import (
+    accept_invitation,
     create_invitation,
-    list_organization_invitations,
     get_invitation_by_token,
+    list_organization_invitations,
     resend_invitation,
     revoke_invitation,
-    accept_invitation,
 )
 from app.utils.email import send_organization_invitation
 
 router = APIRouter()
 
 
-def _send_email(invitation: OrganizationInvitation, token: str,
-                organization: Organization, inviter: User) -> None:
+def _send_email(
+    invitation: OrganizationInvitation,
+    token: str,
+    organization: Organization,
+    inviter: User,
+) -> None:
     query = urlencode({"token": token})
-    invitation_url = (
-        f"{settings.FRONTEND_URL.rstrip('/')}/invite/accept?{query}"
-    )
+    invitation_url = f"{settings.FRONTEND_URL.rstrip('/')}/invite/accept?{query}"
     send_organization_invitation(
         to_email=invitation.email,
         organization_name=organization.name,
@@ -104,7 +104,9 @@ def resend_team_invitation(
     membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
     _: Annotated[None, Depends(require_permission("manage_team"))],
 ):
-    invitation, token = resend_invitation(db, organization.id, invitation_id, membership)
+    invitation, token = resend_invitation(
+        db, organization.id, invitation_id, membership
+    )
     # The service rotates the token before delivery. If delivery fails, the
     # administrator can safely retry using this endpoint.
     _send_email(invitation, token, organization, current_user)
