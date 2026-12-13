@@ -53,7 +53,7 @@ class ImportRow(SQLModel, table=True):
 
     status: ImportRowStatus = Field(
         default=ImportRowStatus.PENDING,
-        sa_column_kwargs={"server_default": ImportRowStatus.PENDING.value},
+        sa_column_kwargs={"server_default": ImportRowStatus.PENDING.name},
         nullable=False,
     )
 

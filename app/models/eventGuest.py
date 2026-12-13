@@ -80,12 +80,12 @@ class EventGuest(SQLModel, table=True):
     custom_field_values: str | None = Field(default=None, max_length=10000)
     registration_status: EventGuestStatus = Field(
         default=EventGuestStatus.INVITED,
-        sa_column_kwargs={"server_default": EventGuestStatus.INVITED.value},
+        sa_column_kwargs={"server_default": EventGuestStatus.INVITED.name},
         nullable=False,
     )
     invitation_status: InvitationStatus = Field(
         default=InvitationStatus.PENDING,
-        sa_column_kwargs={"server_default": InvitationStatus.PENDING.value},
+        sa_column_kwargs={"server_default": InvitationStatus.PENDING.name},
         nullable=False,
     )
    

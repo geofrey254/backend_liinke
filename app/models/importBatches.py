@@ -59,7 +59,7 @@ class ImportBatch(SQLModel, table=True):
 
     status: ImportBatchStatus = Field(
         default=ImportBatchStatus.UPLOADED,
-        sa_column_kwargs={"server_default": ImportBatchStatus.UPLOADED.value},
+        sa_column_kwargs={"server_default": ImportBatchStatus.UPLOADED.name},
         nullable=False,
     )
 
