@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -8,8 +8,12 @@ from sqlmodel import Session, select
 
 from app.models.event import Event, EventStatus
 from app.models.eventAccessLevel import EventAccessLevel
-from app.models.eventGuest import EventGuest, EventGuestResponse, EventGuestStatus, InvitationStatus
 from app.models.eventCustomField import EventCustomField, EventCustomFieldType
+from app.models.eventGuest import (
+    EventGuest,
+    EventGuestStatus,
+    InvitationStatus,
+)
 from app.models.guest import Guest, GuestCreate
 
 
@@ -29,7 +33,8 @@ def find_possible_duplicates(
     phone = normalize_identity(guest_data.phone)
     name = normalize_identity(guest_data.full_name)
     return [
-        guest for guest in candidates
+        guest
+        for guest in candidates
         if (
             (email and normalize_identity(guest.email) == email)
             or (phone and normalize_identity(guest.phone) == phone)
@@ -47,8 +52,14 @@ def get_event_for_org(db: Session, event_id: int, organization_id: int) -> Event
     ).first()
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
-    if event.status in {EventStatus.ARCHIVED, EventStatus.CANCELLED, EventStatus.COMPLETED}:
-        raise HTTPException(status_code=409, detail="Guests cannot be registered for this event")
+    if event.status in {
+        EventStatus.ARCHIVED,
+        EventStatus.CANCELLED,
+        EventStatus.COMPLETED,
+    }:
+        raise HTTPException(
+            status_code=409, detail="Guests cannot be registered for this event"
+        )
     return event
 
 
@@ -66,9 +77,13 @@ def validate_access_level(
         )
     ).first()
     if access_level is None:
-        raise HTTPException(status_code=422, detail="Access level does not belong to this event")
+        raise HTTPException(
+            status_code=422, detail="Access level does not belong to this event"
+        )
     if not access_level.is_active:
-        raise HTTPException(status_code=422, detail="Archived access levels cannot be assigned")
+        raise HTTPException(
+            status_code=422, detail="Archived access levels cannot be assigned"
+        )
     return access_level
 
 
@@ -92,7 +107,9 @@ def register_guest(
             )
         ).all()
         if len(registrations) >= event.capacity:
-            raise HTTPException(status_code=409, detail="Event capacity has been reached")
+            raise HTTPException(
+                status_code=409, detail="Event capacity has been reached"
+            )
     guest = db.exec(
         select(Guest).where(
             Guest.id == guest_id,
@@ -109,13 +126,17 @@ def register_guest(
         )
     ).first()
     if existing is not None:
-        raise HTTPException(status_code=409, detail="Guest is already registered for this event")
-    now = datetime.now(timezone.utc)
+        raise HTTPException(
+            status_code=409, detail="Guest is already registered for this event"
+        )
+    now = datetime.now(UTC)
     registration = EventGuest(
         event_id=event_id,
         guest_id=guest_id,
         access_level_id=access_level_id,
-        custom_field_values=json.dumps(custom_field_values) if custom_field_values else None,
+        custom_field_values=json.dumps(custom_field_values)
+        if custom_field_values
+        else None,
         registration_status=status,
         invitation_status=InvitationStatus.PENDING,
         registered_at=now,
@@ -127,7 +148,9 @@ def register_guest(
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Guest is already registered for this event") from None
+        raise HTTPException(
+            status_code=409, detail="Guest is already registered for this event"
+        ) from None
     return registration
 
 
@@ -148,7 +171,9 @@ def validate_custom_fields(db: Session, event_id: int, values: dict) -> None:
     for field in definitions:
         value = values.get(field.field_key)
         if field.required and (value is None or value == "" or value == []):
-            raise HTTPException(status_code=422, detail=f"Custom field '{field.field_key}' is required")
+            raise HTTPException(
+                status_code=422, detail=f"Custom field '{field.field_key}' is required"
+            )
         if value is None:
             continue
         try:
@@ -156,10 +181,15 @@ def validate_custom_fields(db: Session, event_id: int, values: dict) -> None:
                 float(value)
             elif field.field_type == EventCustomFieldType.DATE:
                 date.fromisoformat(str(value))
-            elif field.field_type in {EventCustomFieldType.CHECKBOX, EventCustomFieldType.BOOLEAN}:
+            elif field.field_type in {
+                EventCustomFieldType.CHECKBOX,
+                EventCustomFieldType.BOOLEAN,
+            }:
                 if not isinstance(value, bool):
                     raise ValueError
-            elif field.field_type == EventCustomFieldType.EMAIL and "@" not in str(value):
+            elif field.field_type == EventCustomFieldType.EMAIL and "@" not in str(
+                value
+            ):
                 raise ValueError
             elif field.field_type == EventCustomFieldType.MULTI_SELECT:
                 if not isinstance(value, list):
